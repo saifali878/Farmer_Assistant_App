@@ -1,0 +1,181 @@
+﻿import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
+
+import 'firebase_options.dart';
+import 'services/reminder_service.dart';
+
+import 'screens/auth/login_screen.dart';
+import 'screens/farm/farm_screen.dart';
+import 'screens/home/home_screen.dart';
+import 'screens/profile/profile_screen.dart';
+import 'screens/assistant/assistant_screen.dart';
+import 'screens/market/market_screen.dart';
+import 'screens/expenses/expense_screen.dart';
+import 'screens/weather/weather_screen.dart';
+import 'screens/fertilizer/fertilizer_calculator_screen.dart';
+import 'screens/reminders/reminder_screen.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  // Firebase App Check for Chrome development
+  if (kIsWeb) {
+    await FirebaseAppCheck.instance.activate(
+      providerWeb: WebDebugProvider(),
+    );
+  }
+  // Firebase App Check for Android development
+  else if (defaultTargetPlatform == TargetPlatform.android) {
+    await FirebaseAppCheck.instance.activate(
+      providerAndroid: const AndroidDebugProvider(),
+    );
+  }
+
+  // Local notifications are only initialized on mobile.
+  if (!kIsWeb) {
+    await ReminderService.initialize();
+  }
+
+  runApp(const FarmerAssistantApp());
+}
+
+class FarmerAssistantApp extends StatelessWidget {
+  const FarmerAssistantApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF1F6B45);
+
+    return MaterialApp(
+      title: 'Farmer Assistant App',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: green),
+        scaffoldBackgroundColor: const Color(0xFFF6F8F5),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF6F8F5),
+          elevation: 0,
+        ),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+        ),
+      ),
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          if (snapshot.hasData) {
+            return const MainNavigation();
+          }
+
+          return const LoginScreen();
+        },
+      ),
+    );
+  }
+}
+
+class MainNavigation extends StatefulWidget {
+  const MainNavigation({super.key});
+
+  @override
+  State<MainNavigation> createState() => _MainNavigationState();
+}
+
+class _MainNavigationState extends State<MainNavigation> {
+  int selected = 0;
+
+  final pages = const [
+    HomeScreen(),
+    FarmScreen(),
+    ExpenseScreen(),
+    WeatherScreen(),
+    FertilizerCalculatorScreen(),
+    ReminderScreen(),
+    AssistantScreen(),
+    MarketScreen(),
+    ProfileScreen(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: IndexedStack(
+          index: selected,
+          children: pages,
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selected,
+        onDestinationSelected: (index) {
+          setState(() => selected = index);
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.grass_outlined),
+            selectedIcon: Icon(Icons.grass),
+            label: 'My Farm',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: Icon(Icons.account_balance_wallet),
+            label: 'Expenses',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.cloud_outlined),
+            selectedIcon: Icon(Icons.cloud),
+            label: 'Weather',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.calculate_outlined),
+            selectedIcon: Icon(Icons.calculate),
+            label: 'Fertilizer',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.notifications_active_outlined),
+            selectedIcon: Icon(Icons.notifications_active),
+            label: 'Reminders',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.auto_awesome_outlined),
+            selectedIcon: Icon(Icons.auto_awesome),
+            label: 'AI Help',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            selectedIcon: Icon(Icons.storefront),
+            label: 'Market',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+}

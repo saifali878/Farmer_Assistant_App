@@ -1,0 +1,2597 @@
+FARMER ASSISTANT - EXISTING SCREEN CODE
+
+
+========== lib/screens/weather/weather_screen.dart ==========
+
+import 'package:flutter/material.dart';
+import '../../services/weather_service.dart';
+
+class WeatherScreen extends StatefulWidget {
+  const WeatherScreen({super.key});
+
+  @override
+  State<WeatherScreen> createState() => _WeatherScreenState();
+}
+
+class _WeatherScreenState extends State<WeatherScreen> {
+  static const Color green = Color(0xFF1F6B45);
+  static const Color background = Color(0xFFF3F7F2);
+
+  final WeatherService _service = WeatherService();
+
+  String _city = 'Multan';
+  late Future<Map<String, dynamic>> _weatherFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _weatherFuture = _service.getWeather(_city);
+  }
+
+  void _changeCity(String? city) {
+    if (city == null || city == _city) return;
+
+    setState(() {
+      _city = city;
+      _weatherFuture = _service.getWeather(_city);
+    });
+  }
+
+  void _refresh() {
+    setState(() {
+      _weatherFuture = _service.getWeather(_city);
+    });
+  }
+
+  Widget _sectionTitle(String title, String subtitle) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12, top: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(
+            fontSize: 19, fontWeight: FontWeight.bold,
+            color: Color(0xFF20352A),
+          )),
+          const SizedBox(height: 4),
+          Text(subtitle, style: const TextStyle(
+            fontSize: 12, color: Colors.black54,
+          )),
+        ],
+      ),
+    );
+  }
+
+  Widget _weatherStat(IconData icon, String label, String value) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: const Color(0xFFE7EDE7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: green, size: 23),
+          const SizedBox(height: 13),
+          Text(value, style: const TextStyle(
+            fontSize: 18, fontWeight: FontWeight.bold,
+          )),
+          const SizedBox(height: 3),
+          Text(label, style: const TextStyle(
+            fontSize: 11, color: Colors.black54,
+          )),
+        ],
+      ),
+    );
+  }
+
+  String _farmingAdvice(Map<String, dynamic> current, Map<String, dynamic> daily) {
+    final humidity = (current['relative_humidity_2m'] as num?)?.toDouble() ?? 0;
+    final temperature = (current['temperature_2m'] as num?)?.toDouble() ?? 0;
+    final rainChance = (daily['precipitation_probability_max'] as List?)
+        ?.cast<num>()
+        .fold<num>(0, (a, b) => a > b ? a : b)
+        .toDouble() ?? 0;
+    final wind = (current['wind_speed_10m'] as num?)?.toDouble() ?? 0;
+
+    if (rainChance >= 60) {
+      return 'Rain is possible in the forecast. Check local conditions before irrigation or applying sprays.';
+    }
+    if (temperature >= 38) {
+      return 'High temperatures are forecast. Check soil moisture and avoid unnecessary water loss.';
+    }
+    if (humidity >= 80) {
+      return 'Humidity is high. Monitor crops for signs of fungal disease and inspect leaves regularly.';
+    }
+    if (wind >= 30) {
+      return 'Wind speed may affect spraying. Check conditions before using agricultural sprays.';
+    }
+    return 'Conditions may be suitable for routine field inspection. Check your crop and soil before making farming decisions.';
+  }
+
+  Widget _forecastCard(Map<String, dynamic> daily, int index) {
+    final dates = daily['time'] as List;
+    final codes = daily['weather_code'] as List;
+    final max = daily['temperature_2m_max'] as List;
+    final min = daily['temperature_2m_min'] as List;
+    final rain = daily['precipitation_sum'] as List;
+    final probability = daily['precipitation_probability_max'] as List;
+
+    final date = DateTime.tryParse(dates[index].toString());
+    final dayName = index == 0
+        ? 'Today'
+        : date == null
+            ? 'Day ${index + 1}'
+            : const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][date.weekday - 1];
+
+    final code = (codes[index] as num).toInt();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: const Color(0xFFE8EEE8)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 48,
+            child: Text(dayName, style: const TextStyle(
+              fontWeight: FontWeight.w600, fontSize: 13,
+            )),
+          ),
+          Text(WeatherService.weatherEmoji(code),
+              style: const TextStyle(fontSize: 25)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              WeatherService.weatherDescription(code),
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${(max[index] as num).round()}° / ${(min[index] as num).round()}°',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              Text(
+                '${(probability[index] as num).round()}% rain • ${(rain[index] as num).toStringAsFixed(1)} mm',
+                style: const TextStyle(fontSize: 10, color: Colors.black54),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _weatherContent(Map<String, dynamic> data) {
+    final current = data['current'] as Map<String, dynamic>;
+    final daily = data['daily'] as Map<String, dynamic>;
+
+    final temperature = (current['temperature_2m'] as num).round();
+    final feels = (current['apparent_temperature'] as num).round();
+    final humidity = (current['relative_humidity_2m'] as num).round();
+    final wind = (current['wind_speed_10m'] as num).round();
+    final rain = (current['precipitation'] as num).toStringAsFixed(1);
+    final code = (current['weather_code'] as num).toInt();
+
+    final times = daily['time'] as List;
+    final currentTime = current['time']?.toString() ?? '';
+
+    return RefreshIndicator(
+      color: green,
+      onRefresh: () async => _refresh(),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(17, 10, 17, 28),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(19),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF174D35), Color(0xFF32845A)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(23),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.location_on, color: Colors.white70, size: 18),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(_city, style: const TextStyle(
+                        color: Colors.white, fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      )),
+                    ),
+                    const Icon(Icons.cloud_sync_outlined, color: Colors.white70),
+                  ],
+                ),
+                const SizedBox(height: 17),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('$temperature°',
+                            style: const TextStyle(
+                              color: Colors.white, fontSize: 57,
+                              fontWeight: FontWeight.w300,
+                            ),
+                          ),
+                          Text(WeatherService.weatherDescription(code),
+                            style: const TextStyle(
+                              color: Colors.white, fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          Text('Feels like $feels° C',
+                            style: const TextStyle(
+                              color: Colors.white70, fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(WeatherService.weatherEmoji(code),
+                      style: const TextStyle(fontSize: 67),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 15),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12, vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    'Updated: ${currentTime.replaceFirst('T', ' ')}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _sectionTitle('Weather details', 'Current conditions in $_city'),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 11,
+            mainAxisSpacing: 11,
+            childAspectRatio: 1.55,
+            children: [
+              _weatherStat(Icons.water_drop_outlined, 'Humidity', '$humidity%'),
+              _weatherStat(Icons.air, 'Wind speed', '$wind km/h'),
+              _weatherStat(Icons.thermostat, 'Feels like', '$feels°C'),
+              _weatherStat(Icons.grain, 'Precipitation', '$rain mm'),
+            ],
+          ),
+          _sectionTitle('7-day forecast', 'Daily weather outlook'),
+          ...List.generate(
+            times.length,
+            (index) => _forecastCard(daily, index),
+          ),
+          _sectionTitle('Farming weather advice', 'General guidance based on forecast'),
+          Container(
+            padding: const EdgeInsets.all(17),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE8F2EA),
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.agriculture, color: green, size: 27),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _farmingAdvice(current, daily),
+                    style: const TextStyle(
+                      fontSize: 13, height: 1.5, color: Color(0xFF254B35),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'Weather data: Open-Meteo. Forecasts are estimates and may change. Check local field conditions before making farming decisions.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 10, color: Colors.black54, height: 1.5),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: background,
+      appBar: AppBar(
+        backgroundColor: background,
+        title: const Text('Weather',
+          style: TextStyle(fontWeight: FontWeight.bold)),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh weather',
+            onPressed: _refresh,
+            icon: const Icon(Icons.refresh, color: green),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(17, 5, 17, 8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: const Color(0xFFE5EBE5)),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _city,
+                  isExpanded: true,
+                  icon: const Icon(Icons.keyboard_arrow_down, color: green),
+                  items: WeatherService.punjabCities.keys.map((city) {
+                    return DropdownMenuItem(
+                      value: city,
+                      child: Text(city),
+                    );
+                  }).toList(),
+                  onChanged: _changeCity,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<Map<String, dynamic>>(
+              future: _weatherFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircularProgressIndicator(color: green),
+                        SizedBox(height: 14),
+                        Text('Loading live weather...'),
+                      ],
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(25),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.cloud_off_outlined,
+                            size: 55, color: Colors.grey),
+                          const SizedBox(height: 14),
+                          const Text(
+                            'Weather could not be loaded',
+                            style: TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Please check your internet connection and try again.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: _refresh,
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Try Again'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: green,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                if (!snapshot.hasData) {
+                  return const Center(child: Text('No weather data available.'));
+                }
+
+                return _weatherContent(snapshot.data!);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+
+========== lib/screens/fertilizer/fertilizer_calculator_screen.dart ==========
+
+import 'package:flutter/material.dart';
+
+class FertilizerCalculatorScreen extends StatefulWidget {
+  const FertilizerCalculatorScreen({super.key});
+
+  @override
+  State<FertilizerCalculatorScreen> createState() =>
+      _FertilizerCalculatorScreenState();
+}
+
+class _FertilizerCalculatorScreenState
+    extends State<FertilizerCalculatorScreen> {
+  static const Color green = Color(0xFF1F6B45);
+  static const Color background = Color(0xFFF3F7F2);
+
+  final _formKey = GlobalKey<FormState>();
+  final _areaController = TextEditingController();
+  final _rateController = TextEditingController();
+
+  final List<String> _crops = [
+    'Wheat',
+    'Rice',
+    'Cotton',
+    'Sugarcane',
+    'Maize',
+    'Potato',
+    'Vegetables',
+    'Other',
+  ];
+
+  final List<String> _fertilizers = [
+    'Urea',
+    'DAP',
+    'NPK',
+    'SOP',
+    'MOP',
+    'Other',
+  ];
+
+  final List<String> _units = [
+    'Acre',
+    'Kanal',
+    'Marla',
+    'Hectare',
+  ];
+
+  String _crop = 'Wheat';
+  String _fertilizer = 'Urea';
+  String _unit = 'Acre';
+
+  double? _totalKg;
+  double? _areaInAcres;
+  int? _bagsToBuy;
+
+  double _convertToAcres(double area, String unit) {
+    switch (unit) {
+      case 'Kanal':
+        return area / 8;
+      case 'Marla':
+        return area / 160;
+      case 'Hectare':
+        return area * 2.47105;
+      case 'Acre':
+      default:
+        return area;
+    }
+  }
+
+  void _calculate() {
+    FocusScope.of(context).unfocus();
+
+    if (!_formKey.currentState!.validate()) return;
+
+    final area = double.parse(_areaController.text.trim());
+    final rate = double.parse(_rateController.text.trim());
+
+    final acres = _convertToAcres(area, _unit);
+    final total = acres * rate;
+
+    setState(() {
+      _areaInAcres = acres;
+      _totalKg = total;
+      _bagsToBuy = (total / 50).ceil();
+    });
+  }
+
+  void _reset() {
+    setState(() {
+      _areaController.clear();
+      _rateController.clear();
+      _totalKg = null;
+      _areaInAcres = null;
+      _bagsToBuy = null;
+      _crop = 'Wheat';
+      _fertilizer = 'Urea';
+      _unit = 'Acre';
+    });
+  }
+
+  Widget _heading(String title, String subtitle) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 13, top: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF20352A),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              color: Colors.black54,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  InputDecoration _decoration(
+    String label,
+    String hint,
+    IconData icon,
+  ) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: Icon(icon, color: green),
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 15,
+        vertical: 16,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFE4EAE4)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFE4EAE4)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: green, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _dropdown<T>({
+    required String label,
+    required T value,
+    required List<T> items,
+    required ValueChanged<T?> onChanged,
+    required IconData icon,
+  }) {
+    return DropdownButtonFormField<T>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: _decoration(label, 'Select $label', icon),
+      items: items.map((item) {
+        return DropdownMenuItem<T>(
+          value: item,
+          child: Text(item.toString()),
+        );
+      }).toList(),
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _resultCard() {
+    if (_totalKg == null) return const SizedBox.shrink();
+
+    return Container(
+      margin: const EdgeInsets.only(top: 22),
+      padding: const EdgeInsets.all(19),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF174D35), Color(0xFF32845A)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(21),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.check_circle_outline, color: Colors.white),
+              SizedBox(width: 9),
+              Text(
+                'Calculation Result',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Estimated total fertilizer required',
+            style: TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            '${_totalKg!.toStringAsFixed(2)} kg',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 35,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const Divider(color: Colors.white30, height: 28),
+          _resultRow('Crop', _crop),
+          _resultRow('Fertilizer', _fertilizer),
+          _resultRow(
+            'Land area',
+            '${_areaInAcres!.toStringAsFixed(3)} acres',
+          ),
+          _resultRow(
+            'Recommended rate entered',
+            '${_rateController.text} kg/acre',
+          ),
+          _resultRow(
+            '50 kg bags to purchase',
+            '$_bagsToBuy bags',
+          ),
+          const SizedBox(height: 13),
+          Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'Bag quantity is rounded up to the next whole bag. '
+              'Actual fertilizer application should follow your soil test '
+              'or a qualified agricultural recommendation.',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 11),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _areaController.dispose();
+    _rateController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: background,
+      appBar: AppBar(
+        backgroundColor: background,
+        title: const Text(
+          'Fertilizer Calculator',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(17, 8, 17, 30),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(19),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE5F0E7),
+                  borderRadius: BorderRadius.circular(19),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.calculate_outlined,
+                      size: 42,
+                      color: green,
+                    ),
+                    SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Smart Fertilizer Calculator',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: Color(0xFF20352A),
+                            ),
+                          ),
+                          SizedBox(height: 5),
+                          Text(
+                            'Calculate fertilizer quantity for your land.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _heading(
+                'Crop information',
+                'Choose the crop you are growing.',
+              ),
+              _dropdown<String>(
+                label: 'Select Crop',
+                value: _crop,
+                items: _crops,
+                icon: Icons.grass,
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _crop = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 15),
+              _dropdown<String>(
+                label: 'Fertilizer Type',
+                value: _fertilizer,
+                items: _fertilizers,
+                icon: Icons.eco_outlined,
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _fertilizer = value);
+                  }
+                },
+              ),
+              _heading(
+                'Land details',
+                'Enter the area of land where fertilizer is needed.',
+              ),
+              TextFormField(
+                controller: _areaController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: _decoration(
+                  'Land Area',
+                  'Example: 5',
+                  Icons.landscape_outlined,
+                ),
+                validator: (value) {
+                  final number = double.tryParse(value?.trim() ?? '');
+                  if (number == null || number <= 0) {
+                    return 'Enter a valid area greater than zero';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 15),
+              _dropdown<String>(
+                label: 'Area Unit',
+                value: _unit,
+                items: _units,
+                icon: Icons.square_foot_outlined,
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _unit = value);
+                  }
+                },
+              ),
+              _heading(
+                'Fertilizer recommendation',
+                'Enter the rate from your soil test or agriculture expert.',
+              ),
+              TextFormField(
+                controller: _rateController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: _decoration(
+                  'Recommended Rate (kg per acre)',
+                  'Example: Enter your confirmed rate',
+                  Icons.scale_outlined,
+                ),
+                validator: (value) {
+                  final number = double.tryParse(value?.trim() ?? '');
+                  if (number == null || number <= 0) {
+                    return 'Enter a valid rate greater than zero';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 9),
+              const Text(
+                'Do not guess the recommended rate. It depends on crop, '
+                'soil test, nutrient requirements and growth stage.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.black54,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 23),
+              SizedBox(
+                height: 53,
+                child: FilledButton.icon(
+                  onPressed: _calculate,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: green,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: const Icon(Icons.calculate),
+                  label: const Text(
+                    'Calculate Fertilizer',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+              _resultCard(),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: _reset,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Reset Calculator'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: green,
+                  side: const BorderSide(color: green),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+
+========== lib/screens/reminders/reminder_screen.dart ==========
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import '../../services/reminder_service.dart';
+
+class ReminderScreen extends StatefulWidget {
+  const ReminderScreen({super.key});
+
+  @override
+  State<ReminderScreen> createState() => _ReminderScreenState();
+}
+
+class _ReminderScreenState extends State<ReminderScreen> {
+  final _titleController = TextEditingController();
+  final _notesController = TextEditingController();
+
+  final List<String> _types = [
+    'Irrigation',
+    'Fertiliser',
+    'Pesticide Spray',
+    'Sowing',
+    'Harvesting',
+    'Other',
+  ];
+
+  String _selectedType = 'Irrigation';
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addReminder() async {
+    _titleController.clear();
+    _notesController.clear();
+    _selectedType = 'Irrigation';
+
+    DateTime selectedDate = DateTime.now().add(const Duration(days: 1));
+    TimeOfDay selectedTime = const TimeOfDay(hour: 8, minute: 0);
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Add Farming Reminder'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: _titleController,
+                      decoration: const InputDecoration(
+                        labelText: 'Reminder title',
+                        hintText: 'e.g. Water the wheat field',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedType,
+                      decoration: const InputDecoration(labelText: 'Activity'),
+                      items: _types.map((type) {
+                        return DropdownMenuItem(
+                          value: type,
+                          child: Text(type),
+                        );
+                      }).toList(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setDialogState(() => _selectedType = value);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _notesController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Notes (optional)',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.calendar_month),
+                      title: const Text('Date'),
+                      subtitle: Text(
+                        '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
+                      ),
+                      onTap: () async {
+                        final date = await showDatePicker(
+                          context: context,
+                          initialDate: selectedDate,
+                          firstDate: DateTime.now(),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 365 * 5),
+                          ),
+                        );
+                        if (date != null) {
+                          setDialogState(() => selectedDate = date);
+                        }
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.access_time),
+                      title: const Text('Time'),
+                      subtitle: Text(selectedTime.format(context)),
+                      onTap: () async {
+                        final time = await showTimePicker(
+                          context: context,
+                          initialTime: selectedTime,
+                        );
+                        if (time != null) {
+                          setDialogState(() => selectedTime = time);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Save Reminder'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (result != true) return;
+
+    if (_titleController.text.trim().isEmpty) {
+      _showMessage('Please enter a reminder title.');
+      return;
+    }
+
+    final scheduledAt = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
+    );
+
+    if (scheduledAt.isBefore(DateTime.now())) {
+      _showMessage('Please select a future date and time.');
+      return;
+    }
+
+    setState(() => _saving = true);
+
+    try {
+      await ReminderService.addReminder(
+        title: _titleController.text.trim(),
+        type: _selectedType,
+        notes: _notesController.text.trim(),
+        scheduledAt: scheduledAt,
+      );
+      if (mounted) _showMessage('Reminder saved and notification scheduled.');
+    } catch (e) {
+      if (mounted) _showMessage('Could not save reminder: $e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  IconData _iconFor(String type) {
+    switch (type) {
+      case 'Irrigation':
+        return Icons.water_drop_outlined;
+      case 'Fertiliser':
+        return Icons.grass;
+      case 'Pesticide Spray':
+        return Icons.pest_control;
+      case 'Sowing':
+        return Icons.agriculture;
+      case 'Harvesting':
+        return Icons.spa;
+      default:
+        return Icons.notifications_active_outlined;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Farming Reminders')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _saving ? null : _addReminder,
+        icon: const Icon(Icons.add_alert),
+        label: const Text('Add Reminder'),
+      ),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: ReminderService.getReminders(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: Text('Error: ${snapshot.error}'));
+          }
+
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final reminders = snapshot.data?.docs ?? [];
+
+          if (reminders.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.notifications_none,
+                        size: 64, color: Colors.green.shade700),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'No reminders yet',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Add a reminder for irrigation, fertiliser, '
+                      'spraying or harvesting.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+            itemCount: reminders.length,
+            itemBuilder: (context, index) {
+              final doc = reminders[index];
+              final data = doc.data();
+              final date = (data['scheduledAt'] as Timestamp).toDate();
+              final type = data['type'] as String? ?? 'Other';
+
+              return Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: Colors.green.shade50,
+                    child: Icon(_iconFor(type), color: Colors.green.shade800),
+                  ),
+                  title: Text(
+                    data['title'] ?? 'Reminder',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '$type\n${date.day}/${date.month}/${date.year} '
+                      'at ${TimeOfDay.fromDateTime(date).format(context)}'
+                      '${(data['notes'] ?? '').toString().isEmpty ? '' : '\n${data['notes']}'}',
+                    ),
+                  ),
+                  isThreeLine: true,
+                  trailing: IconButton(
+                    tooltip: 'Delete reminder',
+                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                    onPressed: () async {
+                      try {
+                        await ReminderService.deleteReminder(doc.id);
+                        if (mounted) _showMessage('Reminder deleted.');
+                      } catch (e) {
+                        if (mounted) _showMessage('Delete failed: $e');
+                      }
+                    },
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+
+
+========== lib/screens/expenses/expense_screen.dart ==========
+
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../services/expense_service.dart';
+import '../../services/database_service.dart';
+
+class ExpenseScreen extends StatelessWidget {
+  const ExpenseScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const Scaffold(body: Center(child: Text('Please login again.')));
+    }
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: DatabaseService().getFarms(user.uid),
+      builder: (context, farmSnapshot) {
+        if (farmSnapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+
+        final farms = farmSnapshot.data?.docs ?? [];
+
+        return _ExpenseContent(
+          uid: user.uid,
+          farms: farms,
+        );
+      },
+    );
+  }
+}
+
+class _ExpenseContent extends StatelessWidget {
+  final String uid;
+  final List<QueryDocumentSnapshot<Map<String, dynamic>>> farms;
+
+  const _ExpenseContent({required this.uid, required this.farms});
+
+  @override
+  Widget build(BuildContext context) {
+    final service = ExpenseService();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Expense Management', style: TextStyle(fontWeight: FontWeight.bold)),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showExpenseForm(context),
+        backgroundColor: const Color(0xFF1F6B45),
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add),
+        label: const Text('Add Expense'),
+      ),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: service.getExpenses(uid),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return const Center(child: Text('Unable to load expenses. Please check your connection and permissions.'));
+          }
+
+          final expenses = snapshot.data?.docs ?? [];
+          final total = expenses.fold<double>(
+            0,
+            (totalAmount, doc) => totalAmount + ((doc.data()['amount'] as num?)?.toDouble() ?? 0),
+          );
+
+          final month = DateTime.now();
+          final monthlyTotal = expenses.where((doc) {
+            final value = doc.data()['date'];
+            final date = value is Timestamp ? value.toDate() : DateTime.now();
+            return date.month == month.month && date.year == month.year;
+          }).fold<double>(
+            0,
+            (totalAmount, doc) => totalAmount + ((doc.data()['amount'] as num?)?.toDouble() ?? 0),
+          );
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF1F6B45), Color(0xFF39865B)],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Total Expenses', style: TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 7),
+                    Text(
+                      'Rs. ${total.toStringAsFixed(0)}',
+                      style: const TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 18),
+                    const Divider(color: Colors.white30),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('This month', style: TextStyle(color: Colors.white70)),
+                        Text(
+                          'Rs. ${monthlyTotal.toStringAsFixed(0)}',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Expense History', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+                  Text('${expenses.length} records', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (expenses.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(28),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+                  child: const Column(
+                    children: [
+                      Icon(Icons.receipt_long_outlined, size: 48, color: Color(0xFF1F6B45)),
+                      SizedBox(height: 12),
+                      Text('No expenses yet', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      SizedBox(height: 5),
+                      Text('Tap Add Expense to record your first farm expense.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+                    ],
+                  ),
+                )
+              else
+                ...expenses.map((doc) {
+                  final data = doc.data();
+                  final amount = (data['amount'] as num?)?.toDouble() ?? 0;
+                  final dateValue = data['date'];
+                  final date = dateValue is Timestamp ? dateValue.toDate() : DateTime.now();
+                  final category = data['category']?.toString() ?? 'Other';
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: const Color(0xFFEAF3EC),
+                          child: Icon(_categoryIcon(category), color: const Color(0xFF1F6B45)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(data['title']?.toString() ?? 'Expense', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 4),
+                              Text('${data['farmName'] ?? 'Farm'} • $category', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+                              Text('${date.day}/${date.month}/${date.year}', style: const TextStyle(color: Colors.black45, fontSize: 11)),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text('Rs. ${amount.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1F6B45))),
+                            PopupMenuButton<String>(
+                              padding: EdgeInsets.zero,
+                              onSelected: (value) {
+                                if (value == 'edit') {
+                                  _showExpenseForm(context, expenseId: doc.id, data: data);
+                                } else if (value == 'delete') {
+                                  _confirmDelete(context, service, doc.id);
+                                }
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(value: 'edit', child: Text('Edit')),
+                                PopupMenuItem(value: 'delete', child: Text('Delete')),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showExpenseForm(BuildContext context, {String? expenseId, Map<String, dynamic>? data}) {
+    if (farms.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please add a farm before recording expenses.')),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (_) => _ExpenseFormDialog(
+        uid: uid,
+        farms: farms,
+        expenseId: expenseId,
+        existing: data,
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, ExpenseService service, String id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete expense?'),
+        content: const Text('This expense record will be permanently deleted.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      try {
+        await service.deleteExpense(uid: uid, expenseId: id);
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not delete expense.')));
+        }
+      }
+    }
+  }
+
+  IconData _categoryIcon(String category) {
+    switch (category) {
+      case 'Fertilizer': return Icons.grass;
+      case 'Seeds': return Icons.spa;
+      case 'Pesticides': return Icons.shield_outlined;
+      case 'Labour': return Icons.people_outline;
+      case 'Fuel': return Icons.local_gas_station;
+      case 'Irrigation': return Icons.water_drop_outlined;
+      case 'Machinery': return Icons.agriculture;
+      default: return Icons.receipt_long;
+    }
+  }
+}
+
+class _ExpenseFormDialog extends StatefulWidget {
+  final String uid;
+  final List<QueryDocumentSnapshot<Map<String, dynamic>>> farms;
+  final String? expenseId;
+  final Map<String, dynamic>? existing;
+
+  const _ExpenseFormDialog({
+    required this.uid,
+    required this.farms,
+    this.expenseId,
+    this.existing,
+  });
+
+  @override
+  State<_ExpenseFormDialog> createState() => _ExpenseFormDialogState();
+}
+
+class _ExpenseFormDialogState extends State<_ExpenseFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _title = TextEditingController();
+  final _amount = TextEditingController();
+  final _notes = TextEditingController();
+
+  static const categories = [
+    'Fertilizer', 'Seeds', 'Pesticides', 'Labour',
+    'Fuel', 'Irrigation', 'Machinery', 'Transport', 'Other',
+  ];
+
+  String? farmId;
+  String category = 'Fertilizer';
+  DateTime date = DateTime.now();
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final data = widget.existing;
+    if (data != null) {
+      _title.text = data['title']?.toString() ?? '';
+      _amount.text = (data['amount'] ?? '').toString();
+      _notes.text = data['notes']?.toString() ?? '';
+      category = categories.contains(data['category']) ? data['category'] : 'Other';
+      farmId = widget.farms.any((farm) => farm.id == data['farmId']) ? data['farmId'] as String : widget.farms.first.id;
+      final value = data['date'];
+      if (value is Timestamp) date = value.toDate();
+    } else {
+      farmId = widget.farms.first.id;
+    }
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _amount.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => saving = true);
+    final selectedFarm = widget.farms.firstWhere((farm) => farm.id == farmId);
+    final farmName = selectedFarm.data()['name']?.toString() ?? 'Farm';
+    final service = ExpenseService();
+
+    try {
+      final amount = double.parse(_amount.text.trim());
+
+      if (widget.expenseId == null) {
+        await service.addExpense(
+          uid: widget.uid,
+          farmId: farmId!,
+          farmName: farmName,
+          title: _title.text,
+          category: category,
+          amount: amount,
+          date: date,
+          notes: _notes.text,
+        );
+      } else {
+        await service.updateExpense(
+          uid: widget.uid,
+          expenseId: widget.expenseId!,
+          farmId: farmId!,
+          farmName: farmName,
+          title: _title.text,
+          category: category,
+          amount: amount,
+          date: date,
+          notes: _notes.text,
+        );
+      }
+
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() => saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to save expense. Check your connection and try again.')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.expenseId == null ? 'Add Expense' : 'Edit Expense'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: farmId,
+                  decoration: const InputDecoration(labelText: 'Select Farm', border: OutlineInputBorder()),
+                  items: widget.farms.map((farm) {
+                    return DropdownMenuItem(
+                      value: farm.id,
+                      child: Text(farm.data()['name']?.toString() ?? 'Farm'),
+                    );
+                  }).toList(),
+                  onChanged: (value) => setState(() => farmId = value),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _title,
+                  decoration: const InputDecoration(labelText: 'Expense Title', hintText: 'e.g. Wheat fertilizer', border: OutlineInputBorder()),
+                  validator: (value) => value == null || value.trim().isEmpty ? 'Enter expense title' : null,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: category,
+                  decoration: const InputDecoration(labelText: 'Category', border: OutlineInputBorder()),
+                  items: categories.map((item) => DropdownMenuItem(value: item, child: Text(item))).toList(),
+                  onChanged: (value) => setState(() => category = value ?? 'Other'),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _amount,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Amount (PKR)', prefixText: 'Rs. ', border: OutlineInputBorder()),
+                  validator: (value) {
+                    final amount = double.tryParse(value?.trim() ?? '');
+                    if (amount == null || amount <= 0) return 'Enter a valid amount';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Expense Date'),
+                  subtitle: Text('${date.day}/${date.month}/${date.year}'),
+                  trailing: const Icon(Icons.calendar_month),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: date,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked != null) setState(() => date = picked);
+                  },
+                ),
+                TextFormField(
+                  controller: _notes,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Notes (optional)', border: OutlineInputBorder()),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: saving ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: saving ? null : _save,
+          child: saving
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+
+
+
+========== lib/screens/farm/farm_screen.dart ==========
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../../models/farm_model.dart';
+import '../../models/crop_model.dart';
+import '../../services/database_service.dart';
+
+const Color farmGreen = Color(0xFF1F6B45);
+const Color farmBackground = Color(0xFFF3F7F2);
+
+class FarmScreen extends StatelessWidget {
+  const FarmScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const Scaffold(
+        body: Center(child: Text('Please login to view your farms.')),
+      );
+    }
+
+    final database = DatabaseService();
+
+    return Scaffold(
+      backgroundColor: farmBackground,
+      appBar: AppBar(
+        title: const Text('My Farm'),
+        backgroundColor: farmBackground,
+        elevation: 0,
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: farmGreen,
+        foregroundColor: Colors.white,
+        onPressed: () => _openFarmForm(context, user.uid),
+        icon: const Icon(Icons.add),
+        label: const Text('Add Farm'),
+      ),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: database.getFarms(user.uid),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Unable to load farms. Please check your connection and Firebase permissions.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final docs = snapshot.data?.docs ?? [];
+
+          if (docs.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.agriculture, size: 76, color: farmGreen),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'No farms added yet',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Add your first farm to manage your land and crops.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: () => _openFarmForm(context, user.uid),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add Your First Farm'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: farmGreen,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 90),
+            itemCount: docs.length,
+            itemBuilder: (context, index) {
+              final doc = docs[index];
+              final farm = FarmModel.fromMap(doc.data(), doc.id);
+
+              return Card(
+                margin: const EdgeInsets.only(bottom: 14),
+                elevation: 1,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const CircleAvatar(
+                            backgroundColor: Color(0xFFDDF3E5),
+                            child: Icon(Icons.grass, color: farmGreen),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              farm.name,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          PopupMenuButton<String>(
+                            onSelected: (value) {
+                              if (value == 'edit') {
+                                _openFarmForm(
+                                  context,
+                                  user.uid,
+                                  farm: farm,
+                                );
+                              } else if (value == 'delete') {
+                                _confirmDelete(context, user.uid, farm);
+                              }
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'edit',
+                                child: Text('Edit Farm'),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text('Delete Farm'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 24),
+                      _detail(
+                        Icons.square_foot,
+                        'Area: ${farm.area} ${farm.areaUnit}',
+                      ),
+                      _detail(Icons.landscape, 'Soil: ${farm.soilType}'),
+                      _detail(
+                        Icons.location_on,
+                        'Location: ${farm.location}',
+                      ),
+                      if (farm.notes.isNotEmpty)
+                        _detail(Icons.notes, 'Notes: ${farm.notes}'),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: farmGreen,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => CropScreen(
+                                  farmId: farm.id,
+                                  farmName: farm.name,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.grass),
+                          label: const Text('Manage Crops'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  static Widget _detail(IconData icon, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: farmGreen),
+          const SizedBox(width: 9),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openFarmForm(
+    BuildContext context,
+    String uid, {
+    FarmModel? farm,
+  }) async {
+    final result = await showDialog<FarmModel>(
+      context: context,
+      builder: (_) => _FarmFormDialog(farm: farm),
+    );
+
+    if (result == null) return;
+
+    try {
+      final db = DatabaseService();
+      if (farm == null) {
+        await db.addFarm(uid, result.toMap());
+      } else {
+        await db.updateFarm(uid, farm.id, result.toMap());
+      }
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              farm == null
+                  ? 'Farm added successfully'
+                  : 'Farm updated successfully',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save farm: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    String uid,
+    FarmModel farm,
+  ) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Farm?'),
+        content: Text(
+          'Delete "${farm.name}" and all its saved crop records? This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      await DatabaseService().deleteFarm(uid, farm.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Farm deleted')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete farm: $e')),
+        );
+      }
+    }
+  }
+}
+
+class _FarmFormDialog extends StatefulWidget {
+  final FarmModel? farm;
+  const _FarmFormDialog({this.farm});
+
+  @override
+  State<_FarmFormDialog> createState() => _FarmFormDialogState();
+}
+
+class _FarmFormDialogState extends State<_FarmFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _area;
+  late final TextEditingController _location;
+  late final TextEditingController _notes;
+
+  String _unit = 'Acre';
+  String _soil = 'Loamy';
+
+  final _units = ['Acre', 'Kanal', 'Marla', 'Hectare'];
+  final _soils = ['Loamy', 'Clay', 'Sandy', 'Silt', 'Black', 'Other'];
+
+  @override
+  void initState() {
+    super.initState();
+    final farm = widget.farm;
+    _name = TextEditingController(text: farm?.name ?? '');
+    _area = TextEditingController(
+      text: farm == null ? '' : farm.area.toString(),
+    );
+    _location = TextEditingController(text: farm?.location ?? '');
+    _notes = TextEditingController(text: farm?.notes ?? '');
+
+    if (farm != null) {
+      _unit = _units.contains(farm.areaUnit) ? farm.areaUnit : 'Acre';
+      _soil = _soils.contains(farm.soilType) ? farm.soilType : 'Other';
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _area.dispose();
+    _location.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.farm == null ? 'Add New Farm' : 'Edit Farm'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Farm Name'),
+                validator: (v) =>
+                    v == null || v.trim().isEmpty ? 'Enter farm name' : null,
+              ),
+              TextFormField(
+                controller: _area,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Land Area'),
+                validator: (v) {
+                  final n = double.tryParse(v ?? '');
+                  return n == null || n <= 0 ? 'Enter valid area' : null;
+                },
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _unit,
+                decoration: const InputDecoration(labelText: 'Area Unit'),
+                items: _units
+                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                    .toList(),
+                onChanged: (v) => setState(() => _unit = v ?? 'Acre'),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _soil,
+                decoration: const InputDecoration(labelText: 'Soil Type'),
+                items: _soils
+                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                    .toList(),
+                onChanged: (v) => setState(() => _soil = v ?? 'Loamy'),
+              ),
+              TextFormField(
+                controller: _location,
+                decoration: const InputDecoration(labelText: 'Farm Location'),
+                validator: (v) => v == null || v.trim().isEmpty
+                    ? 'Enter farm location'
+                    : null,
+              ),
+              TextFormField(
+                controller: _notes,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Notes (optional)',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+            Navigator.pop(
+              context,
+              FarmModel(
+                id: widget.farm?.id ?? '',
+                name: _name.text.trim(),
+                area: double.parse(_area.text.trim()),
+                areaUnit: _unit,
+                soilType: _soil,
+                location: _location.text.trim(),
+                notes: _notes.text.trim(),
+              ),
+            );
+          },
+          child: const Text('Save Farm'),
+        ),
+      ],
+    );
+  }
+}
+
+// CROP MANAGEMENT SCREEN
+
+class CropScreen extends StatelessWidget {
+  final String farmId;
+  final String farmName;
+
+  const CropScreen({
+    super.key,
+    required this.farmId,
+    required this.farmName,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      return const Scaffold(
+        body: Center(child: Text('Please login first')),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: farmBackground,
+      appBar: AppBar(
+        title: Text('$farmName Crops'),
+        backgroundColor: farmBackground,
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: farmGreen,
+        foregroundColor: Colors.white,
+        onPressed: () => _openCropForm(context, user.uid),
+        icon: const Icon(Icons.add),
+        label: const Text('Add Crop'),
+      ),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: DatabaseService().getCrops(user.uid, farmId),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Unable to load crops. Check Firestore permissions.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final docs = snapshot.data?.docs ?? [];
+
+          if (docs.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.grass, size: 76, color: farmGreen),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'No crops added yet',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Add the crops growing on this farm.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton.icon(
+                      onPressed: () => _openCropForm(context, user.uid),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add Your First Crop'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: farmGreen,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
+            itemCount: docs.length,
+            itemBuilder: (context, index) {
+              final doc = docs[index];
+              final crop = CropModel.fromMap(doc.data(), doc.id);
+
+              return Card(
+                margin: const EdgeInsets.only(bottom: 13),
+                child: Padding(
+                  padding: const EdgeInsets.all(15),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const CircleAvatar(
+                            backgroundColor: Color(0xFFDDF3E5),
+                            child: Icon(Icons.grass, color: farmGreen),
+                          ),
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Text(
+                              crop.name,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          PopupMenuButton<String>(
+                            onSelected: (value) {
+                              if (value == 'edit') {
+                                _openCropForm(
+                                  context,
+                                  user.uid,
+                                  crop: crop,
+                                );
+                              } else if (value == 'delete') {
+                                _deleteCrop(context, user.uid, crop);
+                              }
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'edit',
+                                child: Text('Edit Crop'),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text('Delete Crop'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 24),
+                      _cropInfo(
+                        Icons.square_foot,
+                        'Area: ${crop.area} ${crop.areaUnit}',
+                      ),
+                      _cropInfo(
+                        Icons.calendar_today,
+                        'Sowing: ${_formatDate(crop.sowingDate)}',
+                      ),
+                      _cropInfo(
+                        Icons.event,
+                        'Expected harvest: ${_formatDate(crop.harvestDate)}',
+                      ),
+                      _cropInfo(Icons.eco, 'Status: ${crop.status}'),
+                      if (crop.notes.isNotEmpty)
+                        _cropInfo(Icons.notes, 'Notes: ${crop.notes}'),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _cropInfo(IconData icon, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: farmGreen),
+          const SizedBox(width: 9),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openCropForm(
+    BuildContext context,
+    String uid, {
+    CropModel? crop,
+  }) async {
+    final result = await showDialog<CropModel>(
+      context: context,
+      builder: (_) => _CropFormDialog(
+        farmId: farmId,
+        crop: crop,
+      ),
+    );
+
+    if (result == null) return;
+
+    try {
+      final db = DatabaseService();
+      if (crop == null) {
+        await db.addCrop(uid, farmId, result.toMap());
+      } else {
+        await db.updateCrop(uid, farmId, crop.id, result.toMap());
+      }
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              crop == null ? 'Crop added successfully' : 'Crop updated',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save crop: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteCrop(
+    BuildContext context,
+    String uid,
+    CropModel crop,
+  ) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Crop?'),
+        content: Text('Do you want to delete "${crop.name}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      await DatabaseService().deleteCrop(uid, farmId, crop.id);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete crop: $e')),
+        );
+      }
+    }
+  }
+}
+
+class _CropFormDialog extends StatefulWidget {
+  final String farmId;
+  final CropModel? crop;
+
+  const _CropFormDialog({
+    required this.farmId,
+    this.crop,
+  });
+
+  @override
+  State<_CropFormDialog> createState() => _CropFormDialogState();
+}
+
+class _CropFormDialogState extends State<_CropFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _area;
+  late final TextEditingController _notes;
+
+  final _cropNames = [
+    'Wheat',
+    'Rice',
+    'Cotton',
+    'Sugarcane',
+    'Maize',
+    'Potato',
+    'Vegetables',
+    'Other',
+  ];
+
+  final _units = ['Acre', 'Kanal', 'Marla', 'Hectare'];
+  final _statuses = [
+    'Planned',
+    'Growing',
+    'Ready to Harvest',
+    'Harvested',
+  ];
+
+  late String _name;
+  late String _unit;
+  late String _status;
+  late DateTime _sowing;
+  late DateTime _harvest;
+
+  @override
+  void initState() {
+    super.initState();
+    final crop = widget.crop;
+
+    _name = crop?.name ?? 'Wheat';
+    _unit = crop?.areaUnit ?? 'Acre';
+    _status = crop?.status ?? 'Planned';
+    _sowing = crop?.sowingDate ?? DateTime.now();
+    _harvest = crop?.harvestDate ??
+        DateTime.now().add(const Duration(days: 120));
+
+    _area = TextEditingController(
+      text: crop == null ? '' : crop.area.toString(),
+    );
+    _notes = TextEditingController(text: crop?.notes ?? '');
+  }
+
+  @override
+  void dispose() {
+    _area.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate(bool isSowing) async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: isSowing ? _sowing : _harvest,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+
+    if (selected == null) return;
+
+    setState(() {
+      if (isSowing) {
+        _sowing = selected;
+        if (_harvest.isBefore(_sowing)) {
+          _harvest = _sowing.add(const Duration(days: 120));
+        }
+      } else {
+        _harvest = selected;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.crop == null ? 'Add New Crop' : 'Edit Crop'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: _name,
+                decoration: const InputDecoration(labelText: 'Crop Name'),
+                items: _cropNames
+                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                    .toList(),
+                onChanged: (v) => setState(() => _name = v ?? 'Wheat'),
+              ),
+              TextFormField(
+                controller: _area,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Crop Area'),
+                validator: (v) {
+                  final n = double.tryParse(v ?? '');
+                  return n == null || n <= 0 ? 'Enter valid area' : null;
+                },
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _unit,
+                decoration: const InputDecoration(labelText: 'Area Unit'),
+                items: _units
+                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                    .toList(),
+                onChanged: (v) => setState(() => _unit = v ?? 'Acre'),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Sowing Date'),
+                subtitle: Text(_formatDate(_sowing)),
+                trailing: const Icon(Icons.calendar_month),
+                onTap: () => _pickDate(true),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Expected Harvest Date'),
+                subtitle: Text(_formatDate(_harvest)),
+                trailing: const Icon(Icons.event),
+                onTap: () => _pickDate(false),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _status,
+                decoration: const InputDecoration(labelText: 'Crop Status'),
+                items: _statuses
+                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                    .toList(),
+                onChanged: (v) => setState(() => _status = v ?? 'Planned'),
+              ),
+              TextFormField(
+                controller: _notes,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Notes (optional)',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+
+            if (_harvest.isBefore(_sowing)) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Harvest date must be after sowing date'),
+                ),
+              );
+              return;
+            }
+
+            Navigator.pop(
+              context,
+              CropModel(
+                id: widget.crop?.id ?? '',
+                farmId: widget.farmId,
+                name: _name,
+                area: double.parse(_area.text.trim()),
+                areaUnit: _unit,
+                sowingDate: _sowing,
+                harvestDate: _harvest,
+                status: _status,
+                notes: _notes.text.trim(),
+              ),
+            );
+          },
+          child: const Text('Save Crop'),
+        ),
+      ],
+    );
+  }
+}
+
+String _formatDate(DateTime date) {
+  return '${date.day.toString().padLeft(2, '0')}/'
+      '${date.month.toString().padLeft(2, '0')}/${date.year}';
+}
+
+
